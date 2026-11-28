@@ -2262,6 +2262,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       }
 
       bindGlobalEvents();
+      flushSheetQueue();
     });
 
     function showScreen(target) {
@@ -2643,6 +2644,37 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     // =========================================================================
     // 6. SUBMISSION, CLOUD SYNC & POST-SUBMISSION REVEAL SCREEN
     // =========================================================================
+    // Outbox: submissions wait here until the Google Sheet confirms receipt.
+    const OUTBOX_KEY = 'viharamahadevi_sheet_outbox_v1';
+    let flushing = false;
+    function readOutbox() {
+      try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function queueForSheet(item) {
+      const box = readOutbox();
+      box.push(item);
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify(box));
+    }
+    async function flushSheetQueue() {
+      const url = researcherConfig.googleSheetWebhook;
+      if (!url || flushing) return;
+      flushing = true;
+      try {
+        let box = readOutbox();
+        for (const item of [...box]) {
+          try {
+            // text/plain avoids a CORS preflight; Apps Script replies with JSON we can read.
+            const res = await fetch(url, { method: 'POST', body: JSON.stringify(item) });
+            const out = await res.json();
+            if (!out || out.ok !== true) throw new Error('not confirmed');
+            box = readOutbox().filter(x => x.submissionId !== item.submissionId);
+            localStorage.setItem(OUTBOX_KEY, JSON.stringify(box));
+          } catch (e) { break; } // offline or script error: keep queued, retry later
+        }
+      } finally { flushing = false; }
+    }
+    window.addEventListener('online', flushSheetQueue);
+
     async function submitSurvey() {
       if (Object.keys(circleAssignments).length < MONUMENTS.length) return;
       document.getElementById('modal-all-placed').classList.add('hidden');
@@ -2700,28 +2732,20 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       localStorage.setItem(LAST_SUBMISSION_KEY, JSON.stringify(submission));
       localStorage.setItem(LOCK_KEY, 'true');
 
-      // 2. Optional live POST to researcher's Google Sheet webhook
-      if (researcherConfig.googleSheetWebhook) {
-        try {
-          const orderCols = MONUMENTS.map(m => monumentOrderMap[m.id]?.orderOrdinal || '');
-          const correctCols = MONUMENTS.map(m => (monumentOrderMap[m.id]?.isCorrect ? 'OK' : 'MISS'));
-          const sheetRow = [
-            submittedAt,
-            participantInfo.id,
-            participantInfo.visitFrequency,
-            correctCount,
-            `${submission.accuracyPct}%`,
-            ...orderCols,
-            ...correctCols
-          ];
-          fetch(researcherConfig.googleSheetWebhook, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ submission, sheetRow })
-          }).catch(() => {});
-        } catch (err) {}
-      }
+      // 2. Queue for the central Google Sheet (retried until the server confirms)
+      const orderCols = MONUMENTS.map(m => monumentOrderMap[m.id]?.orderOrdinal || '');
+      const correctCols = MONUMENTS.map(m => (monumentOrderMap[m.id]?.isCorrect ? 'OK' : 'MISS'));
+      const sheetRow = [
+        submittedAt,
+        participantInfo.id,
+        participantInfo.visitFrequency,
+        correctCount,
+        `${submission.accuracyPct}%`,
+        ...orderCols,
+        ...correctCols
+      ];
+      queueForSheet({ submissionId: `${participantInfo.participantNo}-${submittedAt}-${Math.random().toString(36).slice(2, 8)}`, submission, sheetRow });
+      flushSheetQueue();
 
       renderRevealScreen(submission);
     }

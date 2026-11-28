@@ -1,31 +1,40 @@
 /**
- * Central collector for the Viharamahadevi survey.
- * Setup: open the target Google Sheet > Extensions > Apps Script, paste this,
- * then Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
+ * Central collector for the Viharamahadevi survey. Writes into "Sheet1" using the
+ * existing layout: Participant No | Timestamp | Score (/11) | Time Taken (s) |
+ * A..K (placement order of each monument, 1 = placed first) | Raw Placements JSON | Submission ID
+ *
+ * Setup: open the Google Sheet > Extensions > Apps Script, paste this over the old code,
+ * Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
  * Paste the Web app URL into the researcher portal's "Google Sheet URL" field.
  */
-const SHEET_NAME = 'Responses';
-const RAW_SHEET = 'Raw JSON';
+const SHEET_NAME = 'Sheet1';
+const LETTERS = 'ABCDEFGHIJK'.split('');
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const item = JSON.parse(e.postData.contents);
+    const sub = item.submission;
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
-    const raw = ss.getSheetByName(RAW_SHEET) || ss.insertSheet(RAW_SHEET);
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['Participant No', 'Timestamp', 'Score (/11)', 'Time Taken (s)']
+        .concat(LETTERS, ['Raw Placements JSON', 'Submission ID']));
+    }
+    sheet.getRange(1, 17).setValue('Submission ID');
 
     // Skip duplicates (a retry after a lost reply must not add a second row)
-    const ids = raw.getLastRow() ? raw.getRange(1, 1, raw.getLastRow(), 1).getValues().flat() : [];
+    const last = sheet.getLastRow();
+    const ids = last > 1 ? sheet.getRange(2, 17, last - 1, 1).getValues().flat() : [];
     if (!ids.includes(item.submissionId)) {
-      if (sheet.getLastRow() === 0) {
-        const L = 'ABCDEFGHIJK'.split('');
-        sheet.appendRow(['Submitted at', 'Participant', 'Visit frequency', 'Score', 'Accuracy',
-          ...L.map(l => 'Order ' + l), ...L.map(l => 'Result ' + l)]);
-      }
-      sheet.appendRow(item.sheetRow);
-      raw.appendRow([item.submissionId, JSON.stringify(item.submission)]);
+      const started = new Date(sub.participant.startedAt).getTime();
+      const ended = new Date(sub.submittedAt).getTime();
+      const seconds = isFinite(started) && isFinite(ended) ? Math.round((ended - started) / 1000) : '';
+      const orders = LETTERS.map(l => (sub.monumentOrders[l] || {}).orderNum || '');
+      sheet.appendRow([sub.participant.participantNo, sub.submittedAt, sub.score, seconds]
+        .concat(orders, [JSON.stringify(sub), item.submissionId]));
     }
     return out({ ok: true });
   } catch (err) {

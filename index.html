@@ -2589,11 +2589,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const placedCount = Object.keys(circleAssignments).length;
       document.getElementById('placed-count-badge').textContent = `${placedCount} / ${MONUMENTS.length}`;
 
-      if (placedCount === MONUMENTS.length) {
+      if (placedCount >= 1) {
         btnSubmit.disabled = false;
         btnSubmit.className = 'py-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-playful font-bold text-xs rounded-xl shadow transition cursor-pointer animate-pulse';
 
-        if (!hasShownCompletionModal) {
+        if (placedCount === MONUMENTS.length && !hasShownCompletionModal) {
           hasShownCompletionModal = true;
           setTimeout(() => {
             document.getElementById('modal-all-placed').classList.remove('hidden');
@@ -2676,7 +2676,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     window.addEventListener('online', flushSheetQueue);
 
     async function submitSurvey() {
-      if (Object.keys(circleAssignments).length < MONUMENTS.length) return;
+      if (Object.keys(circleAssignments).length < 1) return;
       document.getElementById('modal-all-placed').classList.add('hidden');
 
       let correctCount = 0;

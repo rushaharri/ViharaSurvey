@@ -999,7 +999,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         <button id="btn-view-last-reveal" class="w-full sm:w-auto text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl font-semibold transition shadow-sm">
           🗺️ View Answer Key Map
         </button>
-        <span class="text-[10px] text-slate-400">Single-play enforced per device for research integrity</span>
+        <span class="text-[10px] text-slate-400">Multiple submissions allowed across devices</span>
       </div>
     </section>
 
@@ -1382,9 +1382,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               </button>
             </div>
             <div class="flex flex-wrap gap-2 pt-1">
-              <button id="btn-unlock-device" class="text-[11px] bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded-lg font-medium transition">
-                🔓 Reset Device Lock
-              </button>
               <button id="btn-clear-data" class="text-[11px] bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2.5 py-1.5 rounded-lg font-medium transition">
                 🗑️ Clear Local Submissions
               </button>
@@ -1978,7 +1975,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     ];
 
     const STORAGE_KEY = 'viharamahadevi_survey_responses_v3';
-    const LOCK_KEY = 'viharamahadevi_survey_locked_v3';
     const LAST_SUBMISSION_KEY = 'viharamahadevi_last_submission_v3';
     const CONFIG_KEY = 'viharamahadevi_researcher_config_v3';
     const DB_NAME = 'ViharamahadeviAssetsDB_v2';
@@ -2255,8 +2251,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const params = new URLSearchParams(window.location.search);
       if (params.get('admin') === '1') {
         openPinGate();
-      } else if (localStorage.getItem(LOCK_KEY) === 'true') {
-        showScreen(screenLocked);
       } else {
         showScreen(screenIntro);
       }
@@ -2730,7 +2724,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       existing.push(submission);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
       localStorage.setItem(LAST_SUBMISSION_KEY, JSON.stringify(submission));
-      localStorage.setItem(LOCK_KEY, 'true');
 
       // 2. Queue for the central Google Sheet (retried until the server confirms)
       const orderCols = MONUMENTS.map(m => monumentOrderMap[m.id]?.orderOrdinal || '');
@@ -3166,11 +3159,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       document.getElementById('btn-builder-portal').addEventListener('click', openPinGate);
 
       document.getElementById('btn-back-to-app').addEventListener('click', () => {
-        if (localStorage.getItem(LOCK_KEY) === 'true') {
-          showScreen(screenLocked);
-        } else {
-          showScreen(screenIntro);
-        }
+        showScreen(screenIntro);
       });
 
       // Researcher Config Controls
@@ -3204,12 +3193,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         document.execCommand('copy');
         document.body.removeChild(ta);
         showAdminToast('Apps Script code copied to clipboard!');
-      });
-
-      document.getElementById('btn-unlock-device').addEventListener('click', () => {
-        localStorage.removeItem(LOCK_KEY);
-        showAdminToast('Device lock cleared! Returning to survey start screen...');
-        setTimeout(() => showScreen(screenIntro), 900);
       });
 
       document.getElementById('btn-clear-data').addEventListener('click', () => {
